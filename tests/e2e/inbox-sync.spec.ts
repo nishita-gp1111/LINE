@@ -41,7 +41,7 @@ test("another operator's reply and notes sync without a reload and preserve draf
     const href = await page.getByRole("link").filter({ hasText: initial }).getAttribute("href");
     expect(href).toBeTruthy();
     await page.goto(href!); await second.goto(href!);
-    await expect(page.getByRole("status", { name: "トーク同期状態" })).toHaveText("自動更新中（約1分ごと）");
+    await expect(page.getByRole("status", { name: "トーク同期状態" })).toHaveText("自動更新中（約5分ごと）");
     const draft = page.getByLabel("送信するメッセージ");
     await draft.fill("入力中の文章は残してください");
     const noteDraft = page.getByPlaceholder("対応内容などをメモ");
@@ -94,11 +94,11 @@ test("idle checks are lightweight, failures recover, and returning to a tab catc
   await inbound(request, user, initial);
   await page.goto("/admin/inbox");
   await expect(page).toHaveURL(/conversation=/);
-  await expect(page.getByRole("status", { name: "トーク同期状態" })).toHaveText("自動更新中（約1分ごと）");
+  await expect(page.getByRole("status", { name: "トーク同期状態" })).toHaveText("自動更新中（約5分ごと）");
   let refreshes = 0; let syncs = 0; let fail = false;
   page.on("request", req => { if (req.headers().rsc === "1" && !req.headers()["next-router-prefetch"]) refreshes++; });
   await page.route("**/api/inbox/sync", route => { syncs++; return fail ? route.fulfill({ status: 503, body: "{}" }) : route.continue(); });
-  await page.clock.fastForward(59_000);
+  await page.clock.fastForward(299_000);
   expect(syncs).toBe(0);
   await advancePoll(page, "/api/inbox/sync", 1_000);
   await advancePoll(page);
@@ -119,8 +119,10 @@ test("idle checks are lightweight, failures recover, and returning to a tab catc
   await expect(page.locator("article").filter({ hasText: "タブに戻ったときの新着" })).toHaveCount(0);
   await page.evaluate(() => { (window as unknown as { __inboxVisible: boolean }).__inboxVisible = true; document.dispatchEvent(new Event("visibilitychange")); window.dispatchEvent(new Event("focus")); window.dispatchEvent(new Event("online")); });
   await expect(page.locator("article").filter({ hasText: "タブに戻ったときの新着" })).toBeVisible({ timeout: 5_000 });
+  await inbound(request, user, "手動更新なら5分待たずに表示");
   await expect(page.getByRole("button", { name: "今すぐ更新", exact: true })).toBeEnabled();
   await page.getByRole("button", { name: "今すぐ更新", exact: true }).click();
+  await expect(page.locator("article").filter({ hasText: "手動更新なら5分待たずに表示" })).toBeVisible();
   await expect(page.getByRole("button", { name: "今すぐ更新", exact: true })).toBeEnabled();
   await page.unroute("**/api/inbox/sync");
   await page.route("**/api/inbox/sync", route => route.fulfill({ status: 401, body: "{}" }));
@@ -129,7 +131,7 @@ test("idle checks are lightweight, failures recover, and returning to a tab catc
   await expect(page.getByRole("link", { name: "再ログイン", exact: true })).toHaveAttribute("href", "/login");
   await page.unroute("**/api/inbox/sync");
   await page.getByRole("button", { name: "今すぐ更新", exact: true }).click();
-  await expect(page.getByRole("status", { name: "トーク同期状態" })).toHaveText("自動更新中（約1分ごと）", { timeout: 10_000 });
+  await expect(page.getByRole("status", { name: "トーク同期状態" })).toHaveText("自動更新中（約5分ごと）", { timeout: 10_000 });
 });
 
 test("a new customer's arrival cannot switch the open conversation or its unsent draft", async ({ page, request }) => {
@@ -138,7 +140,7 @@ test("a new customer's arrival cannot switch the open conversation or its unsent
   await inbound(request, `Upinned-${id}`, first);
   await page.goto("/admin/inbox");
   await expect(page).toHaveURL(/conversation=/);
-  await expect(page.getByRole("status", { name: "トーク同期状態" })).toHaveText("自動更新中（約1分ごと）");
+  await expect(page.getByRole("status", { name: "トーク同期状態" })).toHaveText("自動更新中（約5分ごと）");
   const originalConversation = new URL(page.url()).searchParams.get("conversation");
   await page.getByLabel("送信するメッセージ").fill("この方への未送信の下書き");
   await inbound(request, `Unew-${id}`, `別のお客様の新着 ${id}`);
@@ -157,19 +159,19 @@ test("a new customer's arrival cannot switch the open conversation or its unsent
   expect(new URL(page.url()).searchParams.get("conversation")).toBe(originalConversation);
 });
 
-test("unchanged inboxes reconcile only every five minutes", async ({ page }) => {
+test("unchanged inboxes reconcile only after three five-minute checks", async ({ page }) => {
   await simulatedWindow(page); await login(page);
   // No selected customer, so this measures idle synchronization without read actions.
   await page.goto("/admin/inbox?q=__no_contact_for_usage_test__");
-  await expect(page.getByRole("status", { name: "トーク同期状態" })).toHaveText("自動更新中（約1分ごと）");
+  await expect(page.getByRole("status", { name: "トーク同期状態" })).toHaveText("自動更新中（約5分ごと）");
   let refreshes = 0;
   page.on("request", req => { if (req.headers().rsc === "1" && !req.headers()["next-router-prefetch"]) refreshes++; });
-  for (let minute = 0; minute < 4; minute++) {
+  for (let check = 0; check < 2; check++) {
     await advancePoll(page);
-    await expect(page.getByRole("status", { name: "トーク同期状態" })).toHaveText("自動更新中（約1分ごと）");
+    await expect(page.getByRole("status", { name: "トーク同期状態" })).toHaveText("自動更新中（約5分ごと）");
     expect(refreshes).toBe(0);
   }
   await advancePoll(page);
   await expect.poll(() => refreshes).toBe(1);
-  await expect(page.getByRole("status", { name: "トーク同期状態" })).toHaveText("自動更新中（約1分ごと）");
+  await expect(page.getByRole("status", { name: "トーク同期状態" })).toHaveText("自動更新中（約5分ごと）");
 });

@@ -65,7 +65,7 @@ for (const width of [320, 390, 1280, 1440]) {
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(await viewport.locator("article").first().locator("p").textContent()).toBe(inboundText);
-    await expect(page.getByRole("status", { name: "トーク同期状態" })).toHaveText("自動更新中（約1分ごと）");
+    await expect(page.getByRole("status", { name: "トーク同期状態" })).toHaveText("自動更新中（約5分ごと）");
     await viewport.locator("article").filter({ hasText: "短い返信も右端から消えません。" }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath(`message-layout-${width}.png`) });
   });
