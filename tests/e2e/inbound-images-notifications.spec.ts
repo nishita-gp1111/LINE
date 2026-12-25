@@ -53,7 +53,7 @@ test("new LINE notifies on another admin page, desktop opt-in, deduplication and
   });
   await login(page);
   await page.getByRole("button", { name: "新着通知", exact: true }).click();
-  await expect(page.getByRole("region", { name: "新着LINE通知" })).toContainText("新着通知を受信中");
+  await expect(page.getByRole("region", { name: "新着LINE通知" })).toContainText("新着通知を受信中（約5分ごと）");
   await page.getByRole("button", { name: "デスクトップ通知をONにする" }).click();
   await expect(page.getByRole("button", { name: "デスクトップ通知をOFFにする" })).toBeVisible();
   await page.getByRole("button", { name: "新着通知", exact: true }).click();
@@ -61,7 +61,7 @@ test("new LINE notifies on another admin page, desktop opt-in, deduplication and
   await otherTab.clock.install();
   await otherTab.goto("/admin");
   await otherTab.getByRole("button", { name: "新着通知", exact: true }).click();
-  await expect(otherTab.getByRole("region", { name: "新着LINE通知" })).toContainText("新着通知を受信中");
+  await expect(otherTab.getByRole("region", { name: "新着LINE通知" })).toContainText("新着通知を受信中（約5分ごと）");
   await otherTab.getByRole("button", { name: "デスクトップ通知をONにする" }).click();
   await inbound(request, "text", "Unotify-e2e-9002", "通知から開いたトークです");
   await advancePoll(page, "/api/inbox/notifications");
@@ -102,7 +102,7 @@ test("notification denial keeps in-app alerts; background conversations are not 
   await login(page);
   await page.getByRole("button", { name: "新着通知", exact: true }).click();
   const panel = page.getByRole("region", { name: "新着LINE通知" });
-  await expect(panel).toContainText("新着通知を受信中");
+  await expect(panel).toContainText("新着通知を受信中（約5分ごと）");
   await expect(panel.getByRole("button", { name: "デスクトップ通知をONにする" })).toBeDisabled();
   await expect(panel).toContainText("画面内通知は有効です");
   await inbound(request, "text", "Udenied-e2e-9003", "画面内の通知だけでも届きます");
@@ -122,7 +122,7 @@ test("notification denial keeps in-app alerts; background conversations are not 
   expect((await page.request.get("/api/inbox/messages/00000000-0000-4000-8000-000000000001/image")).status()).toBe(401);
 });
 
-test("notifications use a one-minute budget, slower hidden checks, and no rapid error retry", async ({ page }) => {
+test("notifications use five-minute checks in visible and hidden tabs, and no rapid error retry", async ({ page }) => {
   await page.clock.install();
   await page.addInitScript(() => {
     Object.assign(window, { __notifyVisible: true });
@@ -136,17 +136,17 @@ test("notifications use a one-minute budget, slower hidden checks, and no rapid 
   await login(page);
   await page.getByRole("button", { name: "新着通知", exact: true }).click();
   const panel = page.getByRole("region", { name: "新着LINE通知" });
-  await expect(panel).toContainText("新着通知を受信中");
+  await expect(panel).toContainText("新着通知を受信中（約5分ごと）");
   expect(calls).toBe(1);
-  await page.clock.fastForward(59_000); expect(calls).toBe(1);
+  await page.clock.fastForward(299_000); expect(calls).toBe(1);
   await advancePoll(page, "/api/inbox/notifications", 1_000); expect(calls).toBe(2);
   fail = true;
   await advancePoll(page, "/api/inbox/notifications");
   await expect(panel).toContainText("接続を再確認中");
-  await page.clock.fastForward(59_000); expect(calls).toBe(3);
+  await page.clock.fastForward(299_000); expect(calls).toBe(3);
   fail = false;
   await advancePoll(page, "/api/inbox/notifications", 1_000);
-  await expect(panel).toContainText("新着通知を受信中");
+  await expect(panel).toContainText("新着通知を受信中（約5分ごと）");
   await page.evaluate(() => { (window as unknown as { __notifyVisible: boolean }).__notifyVisible = false; document.dispatchEvent(new Event("visibilitychange")); });
   const hiddenCalls = calls;
   await page.clock.fastForward(299_000); expect(calls).toBe(hiddenCalls);
